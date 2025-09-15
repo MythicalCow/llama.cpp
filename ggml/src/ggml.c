@@ -12503,8 +12503,26 @@ static void ggml_compute_forward_mul_mat_one_chunk(
 
                 for (int64_t ir0 = iir0; ir0 < iir0 + blck_0 && ir0 < ir0_end; ir0 += num_rows_per_vec_dot) {
                     if (src0->type == GGML_TYPE_I2_S) {
-                        vec_dot(ne00, &tmp[ir0 - iir0], (num_rows_per_vec_dot > 1 ? 16 : 0), src0_row + ir0 * nb01 / 4, (num_rows_per_vec_dot > 1 ? nb01 : 0), src1_col_de, (num_rows_per_vec_dot > 1 ? src1_col_stride : 0), num_rows_per_vec_dot);
-                        tmp[ir0 - iir0] = (tmp[ir0 - iir0]  - act_sums[i1]) / (act_scales[i1]) * (*scale);
+#if defined(__ARM_NEON)
+                        if ((num_rows_per_vec_dot == 1) && (ne11 - i11 >= 4)) {
+                            float s0, s1, s2, s3;
+                            const void * vy0 = (const void *)(src1_col_de + 0 * src1_col_stride);
+                            const void * vy1 = (const void *)(src1_col_de + 1 * src1_col_stride);
+                            const void * vy2 = (const void *)(src1_col_de + 2 * src1_col_stride);
+                            const void * vy3 = (const void *)(src1_col_de + 3 * src1_col_stride);
+                            const void * vx0 = (const void *)(src0_row + ir0 * nb01 / 4);
+                            ggml_vec_dot4_i2_i8_s_neon_impl(ne00, &s0, &s1, &s2, &s3, vx0, vy0, vy1, vy2, vy3);
+                            tmp[ir0 - iir0 + 0] = (s0  - act_sums[i1 + 0]) / (act_scales[i1 + 0]) * (*scale);
+                            tmp[ir0 - iir0 + 1] = (s1  - act_sums[i1 + 1]) / (act_scales[i1 + 1]) * (*scale);
+                            tmp[ir0 - iir0 + 2] = (s2  - act_sums[i1 + 2]) / (act_scales[i1 + 2]) * (*scale);
+                            tmp[ir0 - iir0 + 3] = (s3  - act_sums[i1 + 3]) / (act_scales[i1 + 3]) * (*scale);
+                            i11 += 3;
+                        } else
+#endif
+                        {
+                            vec_dot(ne00, &tmp[ir0 - iir0], (num_rows_per_vec_dot > 1 ? 16 : 0), src0_row + ir0 * nb01 / 4, (num_rows_per_vec_dot > 1 ? nb01 : 0), src1_col_de, (num_rows_per_vec_dot > 1 ? src1_col_stride : 0), num_rows_per_vec_dot);
+                            tmp[ir0 - iir0] = (tmp[ir0 - iir0]  - act_sums[i1]) / (act_scales[i1]) * (*scale);
+                        }
                     } else {
                         vec_dot(ne00, &tmp[ir0 - iir0], (num_rows_per_vec_dot > 1 ? 16 : 0), src0_row + ir0 * nb01, (num_rows_per_vec_dot > 1 ? nb01 : 0), src1_col, (num_rows_per_vec_dot > 1 ? src1_col_stride : 0), num_rows_per_vec_dot);
                     }
