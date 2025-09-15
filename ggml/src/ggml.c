@@ -3766,6 +3766,8 @@ static inline int ggml_up(int n, int m) {
 
 #if defined(__linux__) && defined(__aarch64__)
 #include <sys/auxv.h>
+#include <sys/prctl.h>
+#include <linux/prctl.h>
 #elif defined(__APPLE__)
 #include <sys/sysctl.h>
 #endif
@@ -3784,6 +3786,18 @@ static void ggml_init_arm_arch_features(void) {
     ggml_arm_arch_features.has_sve  = !!(hwcap & HWCAP_SVE);
 
 #if defined(__ARM_FEATURE_SVE)
+    {
+        int desired_vl = 32;
+        const char * env_vl = getenv("BITNET_SVE_VL");
+        if (env_vl) {
+            int v = atoi(env_vl);
+            if (v > 0) desired_vl = v;
+        }
+        int rc = prctl(PR_SVE_SET_VL, desired_vl | PR_SVE_VL_INHERIT);
+        if (rc < 0 && desired_vl >= 64) {
+            prctl(PR_SVE_SET_VL, (desired_vl / 8) | PR_SVE_VL_INHERIT);
+        }
+    }
     ggml_arm_arch_features.sve_cnt = PR_SVE_VL_LEN_MASK & prctl(PR_SVE_GET_VL);
 #endif
 #elif defined(__APPLE__)
